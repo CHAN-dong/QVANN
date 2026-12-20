@@ -1,7 +1,7 @@
 {
   "common": {
     "k": 10,
-    "queries": 20,
+    "queries": 100,
     "query_offset": 100,
     "repeats": 3,
     "build_threads": 1
@@ -10,8 +10,7 @@
     "sift": {
       "N": 1000000,
       "M": 8,
-      "efConstruction": 100,
-      "queries": 100
+      "efConstruction": 100
     },
     "nytimes": {
       "N": 289761,

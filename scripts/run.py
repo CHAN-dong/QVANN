@@ -34,7 +34,7 @@ def main():
     parser.add_argument("--build-dir", type=Path, default=root / "build")
     args = parser.parse_args()
     if args.queries is None:
-        args.queries = 100 if args.preset == "sift" else 20
+        args.queries = 100 if args.preset else 20
     defaults = PRESETS.get(args.preset, (100000, 16, 100, 64))
     values = (args.base, args.M, args.ef_construction, args.budget)
     base, degree, construction, budget = [

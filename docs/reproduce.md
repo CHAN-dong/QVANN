@@ -130,7 +130,7 @@ python scripts/reproduce.py figure16 --data-root data --output results/figure16
 python scripts/plot.py figure16 --input results/figure16/measurements.csv --output results/figure16/plots
 ```
 
-Figure 16 uses SIFT1M, M={8,16,32,64}, efConstruction=200, k=10, query rows 100–119,
+Figure 16 uses SIFT1M, M={8,16,32,64}, efConstruction=200, k=10, query rows 100–199,
 and three repeats. E is selected near 95% recall. Record-wise, Node-wise and ER
 share traversal and refinement records. Measurement order rotates between
 variants, with one warmup per query/variant.
