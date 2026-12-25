@@ -6,7 +6,7 @@ namespace qvann {
 struct Row {
     int query, repeat, k, budget;
     double search_ms, vo_ms, verify_ms, auth_ms, replay_ms;
-    size_t vo_bytes, record_bytes, local_proof_bytes, route_bytes, visited, expanded;
+    size_t vo_bytes, record_bytes, local_proof_bytes, route_bytes, visited, expanded, refined, raw;
     double recall, recall1, kth_ratio;
     bool valid;
 };

@@ -1,4 +1,5 @@
-// Plaintext high-dimensional MR-tree, based on Chen et al., PVLDB 7(1), 5.1.1.
+// MR-tree (Yang et al., VLDB Journal 2009) with the plaintext high-dimensional
+// query representation described by Chen et al., PVLDB 7(1), Section 5.1.1.
 // Index construction uses spatial bulk loading with fanout 16.
 #include <algorithm>
 #include <array>

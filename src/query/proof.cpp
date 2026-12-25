@@ -4,12 +4,13 @@
 
 namespace qvann {
 VerificationObject make_proof(const Graph& h, const Lookup& codec, const Index& ads, const Trace& t,
-                              const std::vector<Id>& answer, float tau, const float* q, int k,
+                              const std::vector<Id>& answer, double tau, const float* q, int k,
                               int E) {
     VerificationObject out;
     out.answer = answer;
     auto& b = out.wire;
     write_header(b, q, codec.dim, k, E, answer);
+    u64(b, ads.anchor.version);
     u32(b, t.disclosed.size());
     for (Id id : t.disclosed) {
         u32(b, id);

@@ -8,7 +8,7 @@ struct Graph;
 
 struct TopK {
     std::vector<Id> answer;
-    float threshold;
+    double threshold;
 };
 
 TopK topk(const Graph& graph, const float* query, const std::vector<Id>& candidates, int k);

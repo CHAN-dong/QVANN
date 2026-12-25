@@ -44,6 +44,7 @@ struct Trace {
     std::vector<Id> disclosed;
     std::set<Id> expanded;
     std::set<Key> opened;
+    std::vector<Key> sequence;
 };
 
 float squared_l2(const float* a, const float* b, int dimension);

@@ -9,10 +9,10 @@ Trace route(const Lookup& codec, const float* q, int budget, Id first, Id maxlev
             Neighbors adjacent) {
     codec.prepare(q);
     Trace t;
-    std::map<Id, float> scores;
+    std::map<Id, precision::KeyScore> scores;
     auto discover = [&](Id id) {
         if (!scores.count(id)) {
-            scores[id] = codec.score(q, code(id));
+            scores.emplace(id, codec.score(q, code(id), id));
         }
     };
     auto open = [&](Id id, Id level) {
@@ -27,6 +27,7 @@ Trace route(const Lookup& codec, const float* q, int budget, Id first, Id maxlev
             t.expanded.insert(id);
         }
         t.opened.insert(key);
+        t.sequence.push_back(key);
         return adjacent(id, level);
     };
     Id entry = first;
@@ -43,27 +44,26 @@ Trace route(const Lookup& codec, const float* q, int budget, Id first, Id maxlev
                 discover(id);
             }
             ns.push_back(entry);
-            Id next = *std::min_element(ns.begin(), ns.end(), [&](Id a, Id b) {
-                return std::make_pair(scores.at(a), a) < std::make_pair(scores.at(b), b);
-            });
+            Id next = *std::min_element(ns.begin(), ns.end(),
+                                        [&](Id a, Id b) { return scores.at(a) < scores.at(b); });
             if (next == entry) {
                 break;
             }
             entry = next;
         }
     }
-    std::set<std::pair<float, Id>> frontier;
+    std::set<precision::KeyScore> frontier;
     for (auto [id, s] : scores) {
-        frontier.insert({s, id});
+        frontier.insert(s);
     }
     while (int(t.expanded.size()) < budget && !frontier.empty()) {
-        Id id = frontier.begin()->second;
+        Id id = frontier.begin()->id;
         frontier.erase(frontier.begin());
         for (Id nb : open(id, 0)) {
             bool fresh = !scores.count(nb);
             discover(nb);
             if (fresh) {
-                frontier.insert({scores.at(nb), nb});
+                frontier.insert(scores.at(nb));
             }
         }
     }

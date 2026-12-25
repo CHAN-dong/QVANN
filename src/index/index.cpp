@@ -2,21 +2,19 @@
 #include "index/graph.h"
 #include "optimize/expansion/ordering.h"
 #include "optimize/expansion/record.h"
+#include <numeric>
 
 namespace qvann {
 Index::Index(const Graph& h, const Lookup& codec, const Hash& snapshot) {
     const size_t n = h.size();
+    // Share the HNSW construction cache with ANNProof, but authenticate and
+    // traverse only the NSW base layer in the main comparison.
     route_base.resize(n + 1);
-    for (size_t id = 0; id < n; ++id) {
-        route_base[id + 1] = route_base[id] + h.index->hnsw.levels[id];
-    }
-    std::vector<Hash> leaves(route_base.back());
+    std::iota(route_base.begin(), route_base.end(), 0);
+    std::vector<Hash> leaves(n);
     for (Id id = 0; id < n; ++id) {
-        for (int l = 0; l < h.index->hnsw.levels[id]; ++l) {
-            leaves[route_base[id] + l] =
-                expansion_leaf(snapshot, id, l, neighbors(h, id, l), codec.dim,
-                               [&](Id nb) { return codec.sq(nb); });
-        }
+        leaves[id] = expansion_leaf(snapshot, id, 0, neighbors(h, id, 0), codec.dim,
+                                    [&](Id nb) { return codec.sq(nb); });
     }
     route = std::make_unique<MerkleTree>(std::move(leaves));
     int components = 0;
@@ -35,7 +33,7 @@ Index::Index(const Graph& h, const Lookup& codec, const Hash& snapshot) {
     raw = std::make_unique<MerkleTree>(std::move(raw_leaves));
     anchor = {Id(n),
               Id(h.index->hnsw.entry_point),
-              Id(h.index->hnsw.max_level),
+              0,
               route_base.back(),
               codec.dim,
               snapshot,

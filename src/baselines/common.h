@@ -390,7 +390,7 @@ struct Graph {
     uint32_t entry = 0, maxlevel = 0;
 
     Graph(const vann::Matrix& base, const std::vector<int>& ids, int M, int efc,
-          const std::string& cache) {
+          const std::string& cache, bool hierarchical = true) {
         vann::Matrix sub;
         sub.dimension = base.dimension;
         sub.values.reserve(ids.size() * size_t(base.dimension));
@@ -401,13 +401,13 @@ struct Graph {
         auto h = vann::build_hnsw(sub, M, efc, cache);
         omp_set_num_threads(1);
         entry = h.index->hnsw.entry_point;
-        maxlevel = h.index->hnsw.max_level;
+        maxlevel = hierarchical ? h.index->hnsw.max_level : 0;
         records.reserve(ids.size());
         for (uint32_t id = 0; id < ids.size(); ++id) {
             Record r;
             r.id = ids[id];
             r.vector.assign(h.vector(id), h.vector(id) + base.dimension);
-            for (int l = 0; l < h.index->hnsw.levels[id]; ++l) {
+            for (int l = 0; l < (hierarchical ? h.index->hnsw.levels[id] : 1); ++l) {
                 std::vector<Edge> edges;
                 for (int v : h.neighbors(id, l)) {
                     float d = 0;
@@ -535,10 +535,11 @@ inline std::vector<int> ints(const std::string& value) {
 }
 
 struct Config {
+    bool hierarchical = false;
     std::string dataset = "data/sift", output = "results", cache = "cache", metric = "l2",
                 proof = "multiproof";
-    int base = 100000, queries = 100, queryoffset = 0, buildthreads = 1, M = 8, efc = 100,
-        shard = 10000, bucket = 20000, seed = 42, repeats = 1;
+    int base = 100000, queries = 100, queryoffset = 100, buildthreads = 1, M = 8, efc = 100,
+        shard = 10000, bucket = 20000, seed = 42, repeats = 3;
     double width = 256;
     std::vector<int> ks{10}, efs{50}, probes{3};
 };
@@ -569,6 +570,9 @@ inline Config args(int argc, char** argv) {
             c.M = std::stoi(v);
         } else if (a == "--ef-construction") {
             c.efc = std::stoi(v);
+        } else if (a == "--graph") {
+            if (v != "nsw" && v != "hnsw") throw std::runtime_error("invalid graph");
+            c.hierarchical = v == "hnsw";
         } else if (a == "--shard-size") {
             c.shard = std::stoi(v);
         } else if (a == "--bucket-size") {

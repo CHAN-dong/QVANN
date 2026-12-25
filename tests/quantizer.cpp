@@ -16,12 +16,16 @@ int main() try {
         for (Id id = 0; id < data.rows(); ++id) {
             const auto* code = lookup.sq(id);
             const auto* delta = lookup.delta(id);
-            require(lookup.score(query, code) == scalar.score(query, code), "SQ4 LUT differs");
-            require(client.score(query, code) == lookup.score(query, code), "client score differs");
+            auto x = lookup.score(query, code, id).range, y = scalar.score(query, code, id).range,
+                 z = client.score(query, code, id).range;
+            require(x.lo == y.lo && x.hi == y.hi && x.lo == z.lo && x.hi == z.hi,
+                    "score interval mismatch");
             for (auto refinement : {static_cast<const uint8_t*>(nullptr), delta}) {
-                float bound = lookup.lower(query, code, refinement);
+                double bound = lookup.lower(query, code, refinement);
                 require(bound == scalar.lower(query, code, refinement), "lower-bound LUT differs");
-                require(bound <= squared_l2(query, graph.vector(id), graph.dimension()),
+                require(bound <= precision::raw_key(query, graph.vector(id), graph.dimension(), id)
+                                     .point.evaluate(false)
+                                     .hi,
                         "unsafe lower bound");
             }
         }

@@ -7,6 +7,7 @@ Evidence authenticate(const Bytes& wire, const Digest& a, const float* q, int k,
     Reader r{wire};
     Evidence evidence;
     evidence.answer = read_header(r, q, a.dim, k, E);
+    require(r.u64() == a.version, "snapshot version mismatch");
     auto& codes = evidence.codes;
     auto& deltas = evidence.deltas;
     auto& raw = evidence.raw;

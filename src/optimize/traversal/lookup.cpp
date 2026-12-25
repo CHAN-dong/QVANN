@@ -4,55 +4,60 @@ namespace qvann {
 Lookup::Lookup(const Lookup& other, bool) : Quantizer(other, true) {}
 
 void Lookup::prepare(const float* q) const {
+    precision::check_environment();
     if (last_query.size() == size_t(dim) &&
         std::memcmp(last_query.data(), q, size_t(dim) * sizeof(float)) == 0) {
         return;
+    }
+    for (int j = 0; j < dim; ++j) {
+        if (!std::isfinite(q[j])) {
+            throw std::domain_error("nonfinite query");
+        }
     }
     score4.resize(size_t(dim) * 16);
     lower4.resize(size_t(dim) * 16);
     lower6.resize(size_t(dim) * 64);
     for (int j = 0; j < dim; ++j) {
         for (int code = 0; code < 16; ++code) {
-            float x = lo[j] + span[j] * ((code + .5F) / 16), z = q[j] - x;
-            score4[size_t(j) * 16 + code] = z * z;
+            auto x = precision::edge(lo[j], hi[j], 4 * code + 2);
+            score4[size_t(j) * 16 + code] = precision::coarse(precision::square_gap(q[j], x));
         }
         for (int bits : {4, 6}) {
             int bins = 1 << bits;
             auto& table = bits == 4 ? lower4 : lower6;
             for (int code = 0; code < bins; ++code) {
-                float a = std::nextafter(lo[j] + span[j] * (float(code) / bins), -INFINITY);
-                float b = std::nextafter(lo[j] + span[j] * (float(code + 1) / bins), INFINITY);
-                float z = q[j] < a ? a - q[j] : (q[j] > b ? q[j] - b : 0);
-                table[size_t(j) * bins + code] = z * z;
+                const int step = 64 / bins;
+                auto a = precision::edge(lo[j], hi[j], step * code);
+                auto b = precision::edge(lo[j], hi[j], step * (code + 1));
+                table[size_t(j) * bins + code] = precision::lower_term(q[j], a.lo, b.hi);
             }
         }
     }
     last_query.assign(q, q + dim);
 }
 
-float Lookup::score(const float*, const uint8_t* s) const {
-    float total = 0;
+precision::KeyScore Lookup::score(const float* q, const uint8_t* s, Id id) const {
+    precision::Range sum{};
     for (int j = 0; j < dim; ++j) {
-        int code = (s[j / 2] >> ((j % 2) * 4)) & 15;
-        total += score4[size_t(j) * 16 + code];
+        precision::add(sum, score4[size_t(j) * 16 + precision::code4(s, j)]);
     }
-    return total;
+    return {precision::coarse(sum), {q, nullptr, lo.data(), hi.data(), s, dim}, id};
 }
 
-float Lookup::lower(const float*, const uint8_t* s, const uint8_t* d) const {
-    float total = 0;
+double Lookup::lower(const float*, const uint8_t* s, const uint8_t* d) const {
+    double total = 0;
     if (d) {
         for (int j = 0; j < dim; ++j) {
             int code =
                 (((s[j / 2] >> ((j % 2) * 4)) & 15) << 2) | ((d[j / 4] >> ((j % 4) * 2)) & 3);
-            total += lower6[size_t(j) * 64 + code];
+            total = precision::down(total + lower6[size_t(j) * 64 + code]);
         }
     } else {
         for (int j = 0; j < dim; ++j) {
             int code = (s[j / 2] >> ((j % 2) * 4)) & 15;
-            total += lower4[size_t(j) * 16 + code];
+            total = precision::down(total + lower4[size_t(j) * 16 + code]);
         }
     }
-    return std::nextafter(total, 0.F);
+    return total;
 }
 } // namespace qvann

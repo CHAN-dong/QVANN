@@ -17,12 +17,12 @@ int main(int argc, char** argv) try {
                   << "Usage: qvann --dataset DIR [options]\n"
                   << "  --base N                 Base vectors (100000)\n"
                   << "  --queries N              Queries to evaluate (100)\n"
-                  << "  --query-offset N         First query index (0)\n"
+                  << "  --query-offset N         First query index (100)\n"
                   << "  --M N                    Graph connectivity (8)\n"
                   << "  --ef-construction N      Construction parameter (100)\n"
-                  << "  --budget E[,E...]        Expansion budgets (50)\n"
+                  << "  --budget E[,E...]        Expansion budgets (128)\n"
                   << "  --k K[,K...]             Result sizes (10)\n"
-                  << "  --repeats N              Repetitions (1)\n"
+                  << "  --repeats N              Repetitions (3)\n"
                   << "  --build-threads N        Construction threads (1)\n"
                   << "  --cache DIR              Index cache (cache)\n"
                   << "  --output DIR             Local output (results)\n";
@@ -86,7 +86,7 @@ int main(int argc, char** argv) try {
                                         index.anchor.maxlevel);
                     auto selected = topk(graph, query, trace.disclosed, k);
                     const auto& answer = selected.answer;
-                    float tau = selected.threshold;
+                    double tau = selected.threshold;
                     row.search_ms = ms(start);
                     start = Clock::now();
                     auto packet =
@@ -102,6 +102,10 @@ int main(int argc, char** argv) try {
                     row.local_proof_bytes = packet.proofs - packet.route_proof;
                     row.route_bytes = packet.route_proof;
                     row.visited = trace.disclosed.size();
+                    row.refined = packet.refined;
+                    row.raw = packet.raw;
+                    require(row.visited >= row.refined && row.refined >= row.raw &&
+                                row.raw >= answer.size(), "invalid refinement counts");
                     row.expanded = trace.expanded.size();
                     std::set<Id> expected(truth[query_id].begin(), truth[query_id].begin() + k);
                     int hits = 0;
@@ -110,10 +114,20 @@ int main(int argc, char** argv) try {
                     }
                     row.recall = double(hits) / k;
                     row.recall1 = answer[0] == truth[query_id][0];
-                    float optimal =
-                        squared_l2(query, graph.vector(truth[query_id][k - 1]), graph.dimension());
-                    row.kth_ratio =
-                        optimal > 0 ? std::sqrt(tau / optimal) : (tau == 0 ? 1 : INFINITY);
+                    // Report the point estimate, never the outward-rounded exclusion threshold.
+                    auto metric_distance = [&](Id id) {
+                        double total = 0;
+                        const float* v = graph.vector(id);
+                        for (int j = 0; j < graph.dimension(); ++j) {
+                            double diff = double(query[j]) - v[j];
+                            total += diff * diff;
+                        }
+                        return total;
+                    };
+                    double optimal = metric_distance(truth[query_id][k - 1]);
+                    double returned = metric_distance(answer.back());
+                    row.kth_ratio = optimal > 0 ? std::sqrt(returned / optimal)
+                                                : (returned == 0 ? 1 : INFINITY);
                     rows.push_back(row);
                     if (!sample_saved) {
                         save(config.output + "/query0.vo", packet.wire);
@@ -141,7 +155,7 @@ int main(int argc, char** argv) try {
   "budget": "unique expanded-node count",
   "refinement": "SQ4 -> SQ6 -> raw",
   "authentication": "expansion-centric Merkle",
-  "ordering": "HNSW-BFS",
+  "ordering": "NSW-BFS",
   "multiproof": "canonical shared paths",
   "client": "VO-only authentication, replay and result certification"
 })" << '\n';

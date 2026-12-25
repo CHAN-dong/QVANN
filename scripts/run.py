@@ -3,16 +3,15 @@
 
 import argparse
 import os
+import json
 import subprocess
 import time
 from pathlib import Path
 
+PAPER = json.loads((Path(__file__).resolve().parents[1] / "configs/paper.json").read_text())
 PRESETS = {
-    "sift": (1000000, 8, 100, 128),
-    "nytimes": (289761, 16, 200, 256),
-    "glove": (1183514, 16, 200, 1536),
-    "deep": (1000000, 16, 200, 64),
-    "openai": (2321096, 16, 200, 384),
+    name: tuple(cfg[k] for k in ("N", "M", "efConstruction", "E"))
+    for name, cfg in PAPER["table2"].items()
 }
 
 
@@ -29,12 +28,14 @@ def main():
     parser.add_argument("--queries", type=int)
     parser.add_argument("--query-offset", type=int, default=100)
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--cache", type=Path, default=root / "cache")
+    parser.add_argument("--cache", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--build-dir", type=Path, default=root / "build")
     args = parser.parse_args()
     if args.queries is None:
-        args.queries = 100 if args.preset else 20
+        args.queries = 100
+    if args.cache is None:
+        args.cache = root / "cache" / (args.preset or "")
     defaults = PRESETS.get(args.preset, (100000, 16, 100, 64))
     values = (args.base, args.M, args.ef_construction, args.budget)
     base, degree, construction, budget = [
@@ -57,7 +58,8 @@ def main():
         "--M", str(degree), "--ef-construction", str(construction), "--budget", str(budget),
         "--k", str(args.k), "--queries", str(args.queries),
         "--query-offset", str(args.query_offset), "--repeats", str(args.repeats),
-        "--build-threads", "1", "--cache", str(args.cache.resolve()), "--output", str(output),
+        "--build-threads", str(PAPER["table2"].get(args.preset, {}).get("build_threads", 1)),
+        "--cache", str(args.cache.resolve()), "--output", str(output),
     ]
     subprocess.run(command, env=environment, check=True)
     print("Results:", output)

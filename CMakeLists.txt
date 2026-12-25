@@ -10,6 +10,7 @@ endif()
 
 find_package(OpenSSL 1.1.1 REQUIRED)
 find_package(OpenMP REQUIRED)
+find_package(Boost REQUIRED)
 if(DEFINED ENV{QVANN_DEPS_DIR})
     set(QVANN_DEFAULT_DEPS "$ENV{QVANN_DEPS_DIR}")
 else()
@@ -26,6 +27,7 @@ set(CMAKE_BUILD_RPATH "${FAISS_DIR};${FAISS_DIR}/lib;${QVANN_DEPS_DIR}/runtime/l
 
 # Client verification has no dependency on the server's graph implementation.
 add_library(qvann_client
+    src/common/precision.cpp
     src/common/codec.cpp
     src/index/merkle.cpp
     src/index/quantizer.cpp
@@ -42,6 +44,8 @@ add_library(qvann_client
 # Quantizer construction from a graph is compiled into qvann_core below.
 target_include_directories(qvann_client PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(qvann_client PUBLIC OpenSSL::Crypto)
+target_include_directories(qvann_client SYSTEM PRIVATE ${Boost_INCLUDE_DIRS})
+target_compile_options(qvann_client PUBLIC -fno-fast-math -ffp-contract=off)
 target_compile_options(qvann_client PRIVATE -Wall -Wextra -Wpedantic)
 
 add_library(qvann_core
@@ -82,6 +86,14 @@ option(QVANN_BUILD_EXPERIMENTS "Build paper-specific measurement executables" ON
 if(QVANN_BUILD_EXPERIMENTS)
     add_executable(granularity src/experiments/granularity.cpp)
     target_link_libraries(granularity PRIVATE qvann_core)
+    if(QVANN_BUILD_BASELINES AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_library(maintenance_pq SHARED src/maintenance/v3db/pq.cpp)
+        target_link_libraries(maintenance_pq PRIVATE OpenMP::OpenMP_CXX)
+        foreach(method graph mr)
+            add_executable(maintenance_${method} src/maintenance/${method}.cpp)
+            target_link_libraries(maintenance_${method} PRIVATE qvann_core baseline_support)
+        endforeach()
+    endif()
 endif()
 
 include(CTest)
@@ -96,7 +108,10 @@ if(BUILD_TESTING)
 
     add_executable(test_tamper tests/check.cpp tests/tamper.cpp)
     target_link_libraries(test_tamper PRIVATE qvann_core)
-    foreach(test_target test_quantizer test_proof test_tamper)
+    add_executable(test_precision tests/precision.cpp)
+    target_link_libraries(test_precision PRIVATE qvann_core)
+    add_test(NAME precision COMMAND test_precision)
+    foreach(test_target test_quantizer test_proof test_tamper test_precision)
         target_include_directories(${test_target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     endforeach()
     add_test(NAME tamper COMMAND test_tamper "${CMAKE_CURRENT_BINARY_DIR}/test-output")

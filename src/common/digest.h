@@ -8,5 +8,7 @@ struct Digest {
     int dim;
     Hash snapshot, route, delta, raw;
     Bytes entry_sq;
+    // Obtained with the trusted roots from the data owner.
+    uint64_t version = 0;
 };
 } // namespace qvann

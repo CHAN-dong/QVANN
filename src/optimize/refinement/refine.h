@@ -10,6 +10,6 @@ struct Refinement {
 
 Refinement select_refinement(const Lookup& codec, const float* query,
                              const std::vector<Id>& candidates, const std::vector<Id>& answer,
-                             float threshold);
+                             double threshold);
 
 } // namespace qvann

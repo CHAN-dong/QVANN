@@ -19,7 +19,7 @@ namespace granularity {
 namespace p = qvann;
 namespace o = qvann;
 using namespace qvann;
-const char* names[] = {"Record-wise", "Node-wise", "ER"};
+const char* names[] = {"Record-wise", "Node-wise", "ER", "Node-wise+"};
 
 Hash node_leaf(Hash snapshot, Id id, Id base, const std::vector<std::vector<Id>>& layers,
                bool records) {
@@ -68,14 +68,10 @@ struct Store {
     const Lookup& codec;
     const Index& ads;
     std::vector<Id> edge_base;
-    std::unique_ptr<p::MerkleTree> meta, node, edges, codes;
+    std::unique_ptr<p::MerkleTree> meta, node, edges, codes, joint;
 
     std::vector<std::vector<Id>> layers(Id id) const {
-        std::vector<std::vector<Id>> v;
-        for (int l = 0; l < h.index->hnsw.levels[id]; ++l) {
-            v.push_back(neighbors(h, id, l));
-        }
-        return v;
+        return {neighbors(h, id, 0)};
     }
 
     Store(const qvann::Graph& h_, const Lookup& c, const Index& a) : h(h_), codec(c), ads(a) {
@@ -88,13 +84,15 @@ struct Store {
             p::require(next < UINT32_MAX, "edge tree exceeds uint32 leaf positions");
             edge_base[id + 1] = next;
         }
-        std::vector<Hash> m(h.size()), n(h.size()), s(h.size());
+        std::vector<Hash> m(h.size()), n(h.size()), s(h.size()), j(h.size());
         for (Id id = 0; id < h.size(); ++id) {
             auto ls = layers(id);
             m[id] = node_leaf(a.anchor.snapshot, id, edge_base[id], ls, true);
             n[id] = node_leaf(a.anchor.snapshot, id, 0, ls, false);
             s[id] = code_leaf(a.anchor.snapshot, id, c.sq(id), c.dim);
+            j[id] = pair_hash(s[id], n[id]);
         }
+        joint = std::make_unique<p::MerkleTree>(std::move(j));
         meta = std::make_unique<p::MerkleTree>(std::move(m));
         node = std::make_unique<p::MerkleTree>(std::move(n));
         codes = std::make_unique<p::MerkleTree>(std::move(s));
@@ -117,7 +115,7 @@ struct Store {
         static_cast<o::Digest&>(c) = ads.anchor;
         c.mode = mode;
         c.edge_count = edge_base.back();
-        c.nodes = (mode == 0 ? meta : node)->root();
+        c.nodes = (mode == 0 ? meta : mode == 3 ? joint : node)->root();
         c.edges = edges->root();
         c.codes = codes->root();
         return c;
@@ -166,7 +164,7 @@ void write_routing(Packet& out, const Store& s, const Trace& t, Id mode,
             p::u32(b, ls.size());
             for (auto& ns : ls) {
                 p::u32(b, ns.size());
-                if (mode == 1) {
+                if (mode == 1 || mode == 3) {
                     for (Id nb : ns) {
                         if (!out.adj_offset) {
                             out.adj_offset = b.size();
@@ -193,6 +191,15 @@ void write_routing(Packet& out, const Store& s, const Trace& t, Id mode,
             }
         }
         out.ct.insert(t.disclosed.begin(), t.disclosed.end());
+        // Node-wise+ opens a joint commitment for every discovered node.
+        // Unexpanded nodes only need their adjacency digest.
+        if (mode == 3) {
+            for (Id id : out.ct) {
+                if (!out.nt.count(id)) {
+                    p::digest(b, node_leaf(s.ads.anchor.snapshot, id, 0, s.layers(id), false));
+                }
+            }
+        }
     }
     out.routing_end = b.size();
     out.route_payload = out.routing_end - out.routing_start;
@@ -211,6 +218,10 @@ void write_route_proofs(Packet& out, const Store& s, Id mode, const std::set<Id>
     if (mode == 2) {
         write(*s.ads.route, targets);
     } else {
+        if (mode == 3) {
+            write(*s.joint, out.ct);
+            return;
+        }
         write(mode == 0 ? *s.meta : *s.node, out.nt);
         if (mode == 0) {
             write(*s.edges, out.et);
@@ -322,7 +333,13 @@ RoutingRead read_routing(p::Reader& r, const Client& a, const std::map<Id, Bytes
         links.emplace(Key{v, l}, std::move(ns));
     }
     for (auto& [v, b] : codes) {
-        result.codes[v] = code_leaf(a.snapshot, v, b.data(), a.dim);
+        auto leaf = code_leaf(a.snapshot, v, b.data(), a.dim);
+        if (a.mode == 3) {
+            auto adjacency = needed.count(v) ? result.nodes.at(v) : r.digest();
+            result.nodes[v] = pair_hash(leaf, adjacency);
+        } else {
+            result.codes[v] = leaf;
+        }
     }
     return result;
 }
@@ -338,17 +355,18 @@ bool check_routing(p::Reader& r, const Client& a, const RoutingRead& rr,
     if (a.mode == 0 && !check_proof(r, a.edges, a.edge_count, rr.edges)) {
         return false;
     }
-    return check_proof(r, a.codes, a.n, rr.codes);
+    return a.mode == 3 || check_proof(r, a.codes, a.n, rr.codes);
 }
 
 Packet generate_granularity(const qvann::Graph& h, const Lookup& codec, const Index& ads,
-                            const Trace& t, const std::vector<Id>& answer, float tau,
+                            const Trace& t, const std::vector<Id>& answer, double tau,
                             const float* q, int k, int E, const Store& store, Id mode) {
     Packet out;
     out.answer = answer;
     auto& b = out.wire;
     p::u32(b, mode);
     p::write_header(b, q, codec.dim, k, E, answer);
+    p::u64(b, ads.anchor.version);
     out.routing_start = b.size();
     p::u32(b, t.disclosed.size());
     for (Id id : t.disclosed) {
@@ -414,6 +432,7 @@ bool verify_granularity(const Bytes& wire, const Client& a, const Lookup& codec,
         p::Reader r{wire};
         p::require(r.u32() == a.mode, "routing mode mismatch");
         auto answer = p::read_header(r, q, a.dim, k, E);
+        p::require(r.u64() == a.version, "snapshot version mismatch");
         std::map<Id, Bytes> codes, deltas;
         std::map<Id, std::vector<float>> raw;
         std::map<Key, std::vector<Id>> links;
@@ -484,19 +503,19 @@ bool verify_granularity(const Bytes& wire, const Client& a, const Lookup& codec,
             p::require(codes.count(id), "missing discovered node");
         }
         std::set<Id> unique_answer;
-        std::vector<std::pair<float, Id>> best;
+        std::vector<precision::KeyScore> best;
         for (Id id : answer) {
             p::require(unique_answer.insert(id).second && raw.count(id), "invalid result");
         }
         for (auto& [id, v] : raw) {
-            best.emplace_back(qvann::squared_l2(q, v.data(), a.dim), id);
+            best.push_back(precision::raw_key(q, v.data(), a.dim, id));
         }
         std::sort(best.begin(), best.end());
         p::require(best.size() >= size_t(k), "too few exact candidates");
         for (int i = 0; i < k; ++i) {
-            p::require(best[i].second == answer[i], "top-k mismatch");
+            p::require(best[i].id == answer[i], "top-k mismatch");
         }
-        float tau = best[k - 1].first;
+        double tau = best[k - 1].point.evaluate(false).hi;
         std::set<Id> used_delta, used_raw;
         for (Id id : trace.disclosed) {
             const auto* s = codes.at(id).data();
@@ -615,24 +634,16 @@ int main(int argc, char** argv) try {
     Lookup codec(h), client(codec, true);
     auto search = [&](int qi, int E) {
         return route(
-            codec, queries.row(qi), E, h.index->hnsw.entry_point, h.index->hnsw.max_level,
+            codec, queries.row(qi), E, h.index->hnsw.entry_point, 0,
             [&](Id id) { return codec.sq(id); }, [&](Id id, Id l) { return neighbors(h, id, l); });
     };
-    auto rank = [&](const Trace& t, int qi, float& tau) {
-        std::vector<std::pair<float, Id>> v;
-        for (Id id : t.disclosed) {
-            v.emplace_back(qvann::squared_l2(queries.row(qi), h.vector(id), h.dimension()), id);
+    auto rank = [&](const Trace& t, int qi, double& tau) {
+        if (t.disclosed.size() < 10) {
+            return std::vector<Id>{};
         }
-        std::vector<Id> a;
-        if (v.size() < 10) {
-            return a;
-        }
-        std::partial_sort(v.begin(), v.begin() + 10, v.end());
-        tau = v[9].first;
-        for (int j = 0; j < 10; ++j) {
-            a.push_back(v[j].second);
-        }
-        return a;
+        auto best = topk(h, queries.row(qi), t.disclosed, 10);
+        tau = best.threshold;
+        return best.answer;
     };
     auto hits = [&](const std::vector<Id>& a, int qi) {
         int n = 0;
@@ -649,7 +660,7 @@ int main(int argc, char** argv) try {
         bool valid = true;
         for (int qi = 0; qi < c.queries; ++qi) {
             auto t = search(qi, E);
-            float tau;
+            double tau;
             auto a = rank(t, qi, tau);
             r += hits(a, qi) / 10.0;
             C += t.disclosed.size();
@@ -704,7 +715,7 @@ int main(int argc, char** argv) try {
     tests << "variant,test,rejected\n";
     anchors << "variant,n,dim,entry,maxlevel,route_count,edge_count,snapshot,route,node,edges,"
                "codes,delta,raw\n";
-    for (Id mode = 0; mode < 3; ++mode) {
+    for (Id mode = 0; mode < 4; ++mode) {
         auto a = store.client(mode);
         anchors << names[mode] << ',' << a.n << ',' << a.dim << ',' << a.entry << ',' << a.maxlevel
                 << ',' << a.route_count << ',' << a.edge_count << ',' << p::hex(a.snapshot) << ','
@@ -719,13 +730,13 @@ int main(int argc, char** argv) try {
     for (int qi = 0; qi < c.queries; ++qi) {
         Hash ref{};
         for (int repeat = -1; repeat < c.repeats; ++repeat) {
-            for (int slot = 0; slot < 3; ++slot) {
-                Id mode = (slot + qi + std::max(repeat, 0)) % 3;
+            for (int slot = 0; slot < 4; ++slot) {
+                Id mode = (slot + qi + std::max(repeat, 0)) % 4;
                 auto a = store.client(mode);
                 codec.last_query.clear();
                 auto start = Clock::now();
                 auto t = search(qi, E);
-                float tau = 0;
+                double tau = 0;
                 auto answer = rank(t, qi, tau);
                 auto packet = generate_granularity(h, codec, ads, t, answer, tau, queries.row(qi),
                                                    10, E, store, mode);
@@ -781,7 +792,7 @@ int main(int argc, char** argv) try {
         f.flush();
         std::cout << "QUERY_COMPLETE " << qi + c.query_offset << std::endl;
     }
-    p::require(trials == size_t(c.queries * c.repeats * 3), "missing trials");
+    p::require(trials == size_t(c.queries * c.repeats * 4), "missing trials");
     std::ofstream(c.output + "/PASS.txt")
         << "All variants fully verified, exact shared trace/refinement, negative tests rejected.\n";
     return 0;

@@ -220,7 +220,7 @@ int main(int argc, char** argv) try {
                         "_efc" + std::to_string(c.efc) + ".index";
     bool cached = std::filesystem::exists(cache);
     start = Clock::now();
-    Graph graph(base, ids, c.M, c.efc, cache);
+    Graph graph(base, ids, c.M, c.efc, cache, c.hierarchical);
     double index_ms = ms(start);
     start = Clock::now();
     ADS ads(graph, c.shard, base.dimension);

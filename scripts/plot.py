@@ -16,10 +16,12 @@ import matplotlib.pyplot as plt
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("experiment", choices=["table4", "figure16"])
+    parser.add_argument("experiment", choices=["table2", "figure11", "table4", "figure16"])
     parser.add_argument("--input", type=Path, required=True, nargs="+")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    # Keep CLI aliases for commands issued before the revision.
+    args.experiment = {"table4": "table2", "figure16": "figure11"}.get(args.experiment, args.experiment)
     rows = []
     for source in args.input:
         run_file = source.parent / "run.json"
@@ -38,9 +40,6 @@ def main():
                 if actual != row["source_sha256"]:
                     raise ValueError("raw measurement checksum changed: " + str(evidence))
                 checked.add(key)
-        for record in records:
-            if record["experiment"] == "table3":
-                record["experiment"] = "table4"
         rows.extend(records)
     if len({row["profile"] for row in rows}) != 1:
         raise ValueError("paper and diagnostic runs cannot be combined")
@@ -79,11 +78,11 @@ def main():
         writer = csv.DictWriter(stream, fieldnames=list(summary[0]))
         writer.writeheader()
         writer.writerows(summary)
-    if args.experiment == "figure16":
+    if args.experiment == "figure11":
         fig, axes = plt.subplots(1, 3, figsize=(11, 3.2))
         for axis, field, title in zip(axes, ["route_proof_KB", "vo_KB", "verify_ms"],
                                       ["Routing proof (KB)", "Total VO (KB)", "Verification (ms)"]):
-            for variant in ["Record-wise", "Node-wise", "ER"]:
+            for variant in ["Record-wise", "Node-wise", "Node-wise+", "ER"]:
                 points = sorted((row for row in summary if row["variant"] == variant), key=lambda row: int(row["M"]))
                 if not points:
                     raise ValueError("missing authentication variant: " + variant)
@@ -95,8 +94,8 @@ def main():
         if profile == "diagnostic":
             fig.suptitle("SIFT, N = " + str(summary[0]["N"]))
         fig.tight_layout()
-        fig.savefig(args.output / "figure16.pdf")
-        fig.savefig(args.output / "figure16.png", dpi=200)
+        fig.savefig(args.output / "figure11.pdf")
+        fig.savefig(args.output / "figure11.png", dpi=200)
         plt.close(fig)
     else:
         def tex(value):
@@ -109,7 +108,7 @@ def main():
                          f"{row['recall_pct']:.1f} & {row['query_ms']:.3f} & "
                          f"{row['vo_KB']:.3f} & {row['verify_ms']:.3f} " + r"\\")
         lines.append(r"\end{tabular}")
-        (args.output / "table4.tex").write_text("\n".join(lines) + "\n")
+        (args.output / "table2.tex").write_text("\n".join(lines) + "\n")
     sources = {str(path.resolve()): hashlib.sha256(path.read_bytes()).hexdigest() for path in args.input}
     (args.output / "sources.json").write_text(json.dumps({"profile": profile, "sources": sources}, indent=2) + "\n")
     print("Generated", args.output / (args.experiment + ".csv"))

@@ -4,6 +4,7 @@
 import argparse
 import csv
 import os
+import math
 import random
 import struct
 import subprocess
@@ -52,6 +53,12 @@ def main():
             rows = list(csv.DictReader(stream))
         if len(rows) != 60 or any(row["verified"] != "1" for row in rows):
             raise RuntimeError("honest-query verification failed")
+        with (output / "summary.csv").open() as stream:
+            summary = next(csv.DictReader(stream))
+        refined = sum(int(r["sq6_count"]) - int(r["k"]) for r in rows)
+        eligible = sum(int(r["visited"]) - int(r["k"]) for r in rows)
+        if not math.isclose(float(summary["rho_pct"]), 100 * refined / eligible, rel_tol=1e-5):
+            raise RuntimeError("invalid pooled refinement rate")
         print("Smoke check passed: 60 verified query executions; integrity tests passed.")
         for method in ("annproof", "vlah", "mr"):
             if not (build / method).is_file():
@@ -72,6 +79,14 @@ def main():
             if len(samples) != 2 or any(row["verified"] != "1" for row in samples):
                 raise RuntimeError(method + " verification failed")
             print(method + ": query, proof and verification passed")
+            if method == "annproof":
+                other = work / "hnsw"
+                command[command.index("--output") + 1] = str(other)
+                subprocess.run(command + ["--graph", "hnsw"], env=environment, check=True)
+                for folder, base_only in ((destination, True), (other, False)):
+                    roots = (folder / "raw/trusted_roots.txt").read_text().split()
+                    if (int(roots[roots.index("maxlevel") + 1]) == 0) != base_only:
+                        raise RuntimeError("wrong graph mode")
 
 
 if __name__ == "__main__":

@@ -31,6 +31,9 @@ void attacks(const VerificationObject& packet, const Digest& a, const Lookup& co
     b = packet.wire;
     b.push_back(0);
     test("appended", b, q, a, E);
+    auto newer = a;
+    ++newer.version;
+    test("stale_snapshot", packet.wire, q, newer, E);
     auto changed = a;
     changed.route[0] ^= 1;
     test("wrong_root", packet.wire, q, changed, E);

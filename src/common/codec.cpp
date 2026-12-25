@@ -95,7 +95,7 @@ void Reader::end() {
 
 void write_header(Bytes& b, const float* q, int d, int k, int ef,
                   const std::vector<uint32_t>& answer) {
-    u32(b, 0x56505231);
+    u32(b, 0x56505232);
     digest(b, query_hash(q, d));
     u32(b, k);
     u32(b, ef);
@@ -106,7 +106,7 @@ void write_header(Bytes& b, const float* q, int d, int k, int ef,
 }
 
 std::vector<uint32_t> read_header(Reader& r, const float* q, int d, int k, int ef) {
-    if (r.u32() != 0x56505231 || r.digest() != query_hash(q, d) || r.u32() != uint32_t(k) ||
+    if (r.u32() != 0x56505232 || r.digest() != query_hash(q, d) || r.u32() != uint32_t(k) ||
         r.u32() != uint32_t(ef)) {
         throw std::runtime_error("invalid query binding");
     }

@@ -38,7 +38,7 @@ def command_for(method, settings, binary, data, raw, cache):
                "--repeats", str(settings["repeats"]), "--build-threads", str(settings["build_threads"]),
                "--metric", "l2", "--proof", "multiproof", "--cache", str(cache), "--output", str(raw)]
     if method == "annproof":
-        command += ["--shard-size", str(settings["shard_size"])]
+        command += ["--graph", settings["graph"], "--shard-size", str(settings["shard_size"])]
     else:
         command += ["--bucket-size", str(settings["bucket_capacity"]), "--probes", str(settings["probes"]),
                     "--lsh-width", str(settings["lsh_width"]), "--seed", str(settings["lsh_seed"])]
@@ -58,7 +58,7 @@ def measurements(method, settings, raw, output, profile):
         if valid != "1":
             raise ValueError("baseline verification failed")
         rows.append(dict(
-            experiment="table4", profile=profile, dataset=settings["dataset"],
+            experiment="table2", profile=profile, dataset=settings["dataset"],
             method=settings["label"], variant=settings["variant"], N=settings["N"],
             M="" if method == "mr" else settings["M"],
             efConstruction="" if method == "mr" else settings["efConstruction"],
@@ -92,11 +92,17 @@ def main():
     for flag in options:
         parser.add_argument("--" + flag, type=int)
     parser.add_argument("--lsh-width", type=float)
+    parser.add_argument("--graph", choices=["nsw", "hnsw"], help="ANNProof traversal and ADS")
     args = parser.parse_args()
     config = json.loads(args.config.read_text())
     settings = {**config["common"], **config["datasets"][args.preset],
                 **config["methods"][args.method], "dataset": args.preset}
     settings.update(config.get("overrides", {}).get(args.preset, {}).get(args.method, {}))
+    if args.graph and args.method != "annproof":
+        parser.error("--graph applies only to ANNProof")
+    if args.method == "annproof":
+        settings["graph"] = args.graph or settings.get("graph", "nsw")
+        settings["variant"] = "Sharded " + settings["graph"].upper()
     for flag, name in options.items():
         value = getattr(args, flag.replace("-", "_"))
         if value is not None:
@@ -131,7 +137,10 @@ def main():
         parser.error("build the baseline executables with CMake first")
     output.mkdir(parents=True, exist_ok=True)
     raw = output / "raw"
-    cache = (args.cache or ROOT / "cache" / args.preset / args.method).resolve()
+    default_cache = ROOT / "cache" / args.preset
+    if args.method == "vlah":
+        default_cache = default_cache / "vlah"
+    cache = (args.cache or default_cache).resolve()
     command = command_for(args.method, settings, binary, args.dataset.resolve(), raw, cache)
     environment = dict(os.environ)
     for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):

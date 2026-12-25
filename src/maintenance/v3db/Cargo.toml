@@ -1,0 +1,10 @@
+[package]
+name="maintenance_commit"
+version="0.1.0"
+edition="2021"
+[lib]
+path="commit.rs"
+crate-type=["cdylib"]
+[dependencies]
+plonky2="=1.1.0"
+rayon="=1.11.0"
