@@ -156,7 +156,14 @@ inline HnswIndex build_hnsw(const Matrix& vectors, int M, int ef_construction,
                             std::vector<int> local_to_global = {}) {
     HnswIndex result;
     result.index = load_hnsw(cache_path, vectors.dimension, vectors.rows());
-    if (!result.index) {
+    if (result.index) {
+        if (std::memcmp(result.vector(0), vectors.values.data(),
+                        vectors.values.size() * sizeof(float)) != 0 ||
+            result.index->hnsw.nb_neighbors(0) != 2 * M ||
+            result.index->hnsw.efConstruction != ef_construction) {
+            throw std::runtime_error("cached graph differs from the requested base or preset");
+        }
+    } else {
         result.index = std::make_unique<faiss::IndexHNSWFlat>(vectors.dimension, M);
         // The vendored research Faiss fork leaves this field uninitialized.
         result.index->hnsw.lselect = faiss::Random;

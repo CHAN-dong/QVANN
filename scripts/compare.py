@@ -98,6 +98,9 @@ def main():
                            "--queries", str(args.queries if args.base else settings["queries"]),
                            "--query-offset", str(settings["query_offset"]),
                            "--repeats", str(args.repeats if args.base else settings["repeats"])]
+                if method == "annproof":
+                    command += ["--graph", config["table2_graph"], "--M", str(settings["M"]),
+                                "--ef-construction", str(settings["efConstruction"])]
                 execute(command, location)
         run["status"] = "passed"
     except Exception as error:

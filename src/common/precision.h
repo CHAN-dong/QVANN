@@ -102,10 +102,29 @@ inline void add(Range& s, Range x) {
 std::array<float, 65> cuts(float a, float b);
 int encode(float x, const std::array<float, 65>& cuts);
 
+// Contiguous, least-significant-bit-first fields for the precision ablation.
+inline int unpack(const uint8_t* data, int j, int bits) {
+    int offset = j * bits;
+    int shift = offset % 8;
+    unsigned value = data[offset / 8];
+    if (shift + bits > 8) {
+        value |= unsigned(data[offset / 8 + 1]) << 8;
+    }
+    return (value >> shift) & ((1u << bits) - 1);
+}
+
+inline Range boundary(float a, float b, int i, int bins) {
+    double t = (double(a) * (bins - i) + double(b) * i) / bins;
+    return {std::nextafter(t, -INFINITY), std::nextafter(t, INFINITY)};
+}
+
+int bin(float x, float a, float b, int bits);
+
 struct Point {
     const float *query, *raw, *lo, *hi;
     const uint8_t* sq;
     int dim;
+    int bits = 4;
     Range evaluate(bool first) const;
 };
 

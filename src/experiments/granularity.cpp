@@ -429,6 +429,8 @@ bool verify_granularity(const Bytes& wire, const Client& a, const Lookup& codec,
                         Trace* replayed = nullptr) {
     try {
         auto started = Clock::now();
+        p::require(a.dim == codec.dim && a.quantization == codec.metadata_hash(),
+                   "quantization metadata mismatch");
         p::Reader r{wire};
         p::require(r.u32() == a.mode, "routing mode mismatch");
         auto answer = p::read_header(r, q, a.dim, k, E);
@@ -621,6 +623,8 @@ int main(int argc, char** argv) try {
     p::require(c.result_sizes == std::vector<int>{10}, "requires k10");
     auto base = qvann::read_fvecs(c.dataset + "/sift_base.fvecs", c.base);
     auto queries = p::read_queries(c);
+    p::require(base.rows() == size_t(c.base) && base.dimension == queries.dimension,
+               "base/query mismatch in Figure 11");
     auto data = p::data_hash(base);
     auto path = c.cache + "/" + p::hex(data).substr(0, 16) + "_M" + std::to_string(c.M) + "_efc" +
                 std::to_string(c.ef_construction) + ".index";

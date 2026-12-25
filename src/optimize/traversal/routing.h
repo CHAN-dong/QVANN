@@ -4,8 +4,8 @@
 
 namespace qvann {
 // The same routing policy is used by the server and client replay.
-template <class Codes, class Neighbors>
-Trace route(const Lookup& codec, const float* q, int budget, Id first, Id maxlevel, Codes code,
+template <class Codes, class Neighbors, class Codec>
+Trace route(const Codec& codec, const float* q, int budget, Id first, Id maxlevel, Codes code,
             Neighbors adjacent) {
     codec.prepare(q);
     Trace t;

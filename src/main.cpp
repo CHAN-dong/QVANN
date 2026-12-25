@@ -41,6 +41,8 @@ int main(int argc, char** argv) try {
     require(base.dimension == queries.dimension, "base/query dimension mismatch");
     require(base.dimension % 4 == 0, "dimension must be divisible by four");
     Hash data = data_hash(base);
+    std::ofstream(config.output + "/input.json")
+        << "{\"base_sha256\":\"" << hex(data) << "\"}\n";
     auto start = Clock::now();
     auto truth = ground_truth(
         base, queries, *std::max_element(config.result_sizes.begin(), config.result_sizes.end()));
@@ -69,6 +71,10 @@ int main(int argc, char** argv) try {
     roots << hex(index.anchor.route) << '\n'
           << hex(index.anchor.delta) << '\n'
           << hex(index.anchor.raw) << '\n';
+    std::ofstream metadata(config.output + "/trusted_metadata.txt");
+    metadata << "version " << index.anchor.version << "\nentry " << index.anchor.entry
+             << "\nquantization_sha256 " << hex(index.anchor.quantization)
+             << "\nprofile SQ4-SQ6-FP32-lsb-le-v1\n";
     std::vector<Row> rows;
     bool sample_saved = false;
     for (int k : config.result_sizes) {

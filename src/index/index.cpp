@@ -42,6 +42,7 @@ Index::Index(const Graph& h, const Lookup& codec, const Hash& snapshot) {
               raw->root(),
               Bytes(codec.sq(h.index->hnsw.entry_point),
                     codec.sq(h.index->hnsw.entry_point) + codec.dim / 2)};
+    anchor.quantization = codec.metadata_hash();
     std::cout << "[Index] BFS components=" << components << " route_leaves=" << route_base.back()
               << std::endl;
 }

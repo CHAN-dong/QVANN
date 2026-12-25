@@ -51,7 +51,15 @@ Graph build_graph(const Matrix& vectors, int M, int ef_construction,
                   const std::string& cache_path) {
     Graph result;
     result.index = load_hnsw(cache_path, vectors.dimension, vectors.rows());
-    if (!result.index) {
+    if (result.index) {
+        // A matching shape alone does not identify the committed snapshot.
+        require(std::memcmp(result.vector(0), vectors.values.data(),
+                            vectors.values.size() * sizeof(float)) == 0,
+                "cached graph payload differs from the requested base");
+        require(result.index->hnsw.nb_neighbors(0) == 2 * M &&
+                    result.index->hnsw.efConstruction == ef_construction,
+                "cached graph construction parameters differ from the requested preset");
+    } else {
         result.index = std::make_unique<faiss::IndexHNSWFlat>(vectors.dimension, M);
         // The vendored research Faiss fork leaves this field uninitialized.
         result.index->hnsw.lselect = faiss::Random;

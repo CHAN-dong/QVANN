@@ -21,6 +21,18 @@ int main() try {
         require(encode(std::nextafter(x, INFINITY), t) == i, "right neighbor");
         adjacent += 3;
     }
+    for (int bits : {2, 4, 6, 8, 12, 16}) {
+        int n = 1 << bits;
+        for (int i : {1, n / 2, n - 1}) {
+            float boundary = float(i) / n;
+            require(bin(std::nextafter(boundary, 0.f), 0, 1, bits) == i - 1, "bin predecessor");
+            require(bin(boundary, 0, 1, bits) == i, "exact bin boundary");
+            require(bin(std::nextafter(boundary, 1.f), 0, 1, bits) == i, "bin successor");
+        }
+        require(bin(1, 0, 1, bits) == n - 1 && bin(0, 0, 0, bits) == 0, "bin extrema");
+    }
+    const uint8_t sq12[] = {0xbc, 0x3a, 0x12};
+    require(unpack(sq12, 0, 12) == 0xabc && unpack(sq12, 1, 12) == 0x123, "SQ12 packing");
     float x = .24999996f;
     require((x + 1.f) == 1.25f && (encode(x, t) >> 3) == 4, "3-bit boundary example");
     require(encode(-1, t) == 0 && encode(1, t) == 63, "endpoints");
@@ -68,6 +80,10 @@ int main() try {
     require(selected.answer == result.answer, "synthetic top-4");
     auto packet = make_proof(g, l, index, trace, selected.answer, selected.threshold, zero, 4, 128);
     require(verify(packet.wire, index.anchor, client, zero, 4, 128), "near tie replay");
+    Lookup mismatched(l, true);
+    mismatched.hi[0] = std::nextafter(mismatched.hi[0], INFINITY);
+    require(!verify(packet.wire, index.anchor, mismatched, zero, 4, 128),
+            "accepted mismatched quantization metadata");
     auto swapped = selected.answer;
     std::swap(swapped[0], swapped[1]);
     auto wrong = make_proof(g, l, index, trace, swapped, selected.threshold, zero, 4, 128);

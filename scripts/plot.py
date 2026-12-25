@@ -16,12 +16,12 @@ import matplotlib.pyplot as plt
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("experiment", choices=["table2", "figure11", "table4", "figure16"])
+    parser.add_argument("experiment", choices=["table2", "figure11", "figure16"])
     parser.add_argument("--input", type=Path, required=True, nargs="+")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    # Keep CLI aliases for commands issued before the revision.
-    args.experiment = {"table4": "table2", "figure16": "figure11"}.get(args.experiment, args.experiment)
+    # Figure 16 was renumbered. Table 4 now denotes the precision study.
+    args.experiment = {"figure16": "figure11"}.get(args.experiment, args.experiment)
     rows = []
     for source in args.input:
         run_file = source.parent / "run.json"

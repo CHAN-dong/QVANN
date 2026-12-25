@@ -38,7 +38,7 @@ def write_csv(path, rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("experiment", choices=["table2", "figure11", "table4", "figure16"])
+    parser.add_argument("experiment", choices=["table2", "figure11", "figure16"])
     parser.add_argument("--data-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build")
@@ -50,8 +50,8 @@ def main():
     parser.add_argument("--diagnostic-queries", type=int, default=2)
     parser.add_argument("--diagnostic-repeats", type=int, default=1)
     args = parser.parse_args()
-    # Keep CLI aliases for commands issued before the revision.
-    args.experiment = {"table4": "table2", "figure16": "figure11"}.get(args.experiment, args.experiment)
+    # Figure 16 was renumbered. Table 4 now denotes the precision study.
+    args.experiment = {"figure16": "figure11"}.get(args.experiment, args.experiment)
     config = json.loads(args.config.read_text())
     if args.require_historical_index and args.diagnostic_base:
         parser.error("historical indexes cannot be used for diagnostic subsets")

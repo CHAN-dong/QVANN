@@ -60,6 +60,35 @@ def main():
         if not math.isclose(float(summary["rho_pct"]), 100 * refined / eligible, rel_tol=1e-5):
             raise RuntimeError("invalid pooled refinement rate")
         print("Smoke check passed: 60 verified query executions; integrity tests passed.")
+        for target in ("precision_audit", "quantization"):
+            if not (build / target).is_file():
+                continue
+            folder = work / target
+            trial = [str(build / target)] + command[1:]
+            trial[trial.index("--output") + 1] = str(folder)
+            trial[trial.index("--queries") + 1] = "2"
+            trial[trial.index("--repeats") + 1] = "1"
+            subprocess.run(trial, env=environment, check=True)
+            if target == "precision_audit":
+                with (folder / "audit.csv").open() as stream:
+                    checks = list(csv.DictReader(stream))
+                if len(checks) != 2 or any(c["candidates"] != rows[i]["visited"]
+                                           for i, c in enumerate(checks)):
+                    raise RuntimeError("integer audit and production candidates differ")
+            else:
+                from precision import summarize
+                summarize(folder, 2, 100, 1, 32)
+                with (folder / "precision.csv").open() as stream:
+                    for sample in csv.DictReader(stream):
+                        if sample["schedule"] != "SQ4-SQ6-raw":
+                            continue
+                        ref = rows[int(sample["query"]) - 100]
+                        if (any(sample[a] != ref[b] for a, b in [
+                            ("candidates", "visited"), ("refined", "sq6_count"),
+                            ("raw", "raw_count"), ("vo_bytes", "vo_bytes")])
+                                or int(sample["hits"]) / 10 != float(ref["recall_at_k"])):
+                            raise RuntimeError("precision ablation differs from production")
+            print(target + ": cross-check passed")
         for method in ("annproof", "vlah", "mr"):
             if not (build / method).is_file():
                 continue

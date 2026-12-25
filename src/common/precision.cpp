@@ -59,13 +59,29 @@ int encode(float x, const std::array<float, 65>& t) {
     return c;
 }
 
+int bin(float x, float a, float b, int bits) {
+    require(bits >= 1 && bits <= 16 && x >= a && x <= b, "invalid grid or coordinate");
+    if (a == b) {
+        return 0;
+    }
+    int n = 1 << bits;
+    int guess = std::min(n - 1, int((double(x) - a) * n / (double(b) - a)));
+    auto l = boundary(a, b, guess, n), r = boundary(a, b, guess + 1, n);
+    if (x >= l.hi && x < r.lo) {
+        return guess;
+    }
+    cpp_int code = ((units(x) - units(a)) << bits) / (units(b) - units(a));
+    return std::min(n - 1, int(code));
+}
+
 Range Point::evaluate(bool first) const {
     Range s{};
     for (int j = 0; j < dim; ++j) {
         if (!std::isfinite(query[j]) || (raw && !std::isfinite(raw[j]))) {
             throw std::domain_error("nonfinite coordinate");
         }
-        auto x = raw ? Range{raw[j], raw[j]} : edge(lo[j], hi[j], 4 * code4(sq, j) + 2);
+        auto x = raw ? Range{raw[j], raw[j]}
+                     : boundary(lo[j], hi[j], 2 * unpack(sq, j, bits) + 1, 2 << bits);
         Range term = square_gap(query[j], x);
         add(s, first ? coarse(term) : term);
     }
@@ -73,15 +89,16 @@ Range Point::evaluate(bool first) const {
 }
 
 static cpp_int distance(const Point& p) {
-    // Both paths use 2^-155 coordinate units, including the exact SQ4 midpoint.
+    // Keep all routing precisions and raw scores on the same 2^-166 grid.
+    constexpr int scale = 1 << 17;
     cpp_int sum = 0;
     for (int j = 0; j < p.dim; ++j) {
-        cpp_int gap = 64 * units(p.query[j]);
+        cpp_int gap = scale * units(p.query[j]);
         if (p.raw) {
-            gap -= 64 * units(p.raw[j]);
+            gap -= scale * units(p.raw[j]);
         } else {
-            int i = 4 * code4(p.sq, j) + 2;
-            gap -= (64 - i) * units(p.lo[j]) + i * units(p.hi[j]);
+            int i = (2 * unpack(p.sq, j, p.bits) + 1) << (16 - p.bits);
+            gap -= (scale - i) * units(p.lo[j]) + i * units(p.hi[j]);
         }
         sum += gap * gap;
     }

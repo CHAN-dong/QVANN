@@ -10,6 +10,8 @@ bool verify(const Bytes& wire, const Digest& digest, const Lookup& codec, const 
             int budget, double* auth_ms, double* replay_ms) {
     try {
         auto started = Clock::now();
+        require(codec.dim == digest.dim && digest.quantization == codec.metadata_hash(),
+                "quantization metadata mismatch");
         auto evidence = authenticate(wire, digest, query, k, budget);
         if (auth_ms) {
             *auth_ms = ms(started);

@@ -47,7 +47,8 @@ void erase_node(int u) {
     V incoming = pred[u], s = adj[u];
     int h = -1;
     for (int v : s) {
-        if (h < 0 || P(l2(vec(u), v), v) < P(l2(vec(u), h), h)) {
+        if (h < 0 || o::precision::raw_key(vec(u), vec(v), d, v) <
+                         o::precision::raw_key(vec(u), vec(h), d, h)) {
             h = v;
         }
     }
@@ -82,11 +83,16 @@ vector<P> search_layer(const float* x, int width, bool coarse) {
         auto trace = o::route(
             *codec, x, width, entry, 0, [](o::Id i) { return codec->sq(i); },
             [](o::Id i, o::Id) { return vector<o::Id>(adj[i].begin(), adj[i].end()); });
-        vector<P> results;
+        // Match the query protocol's distance ordering for post-update recall.
+        vector<o::precision::KeyScore> ranked;
         for (auto i : trace.disclosed) {
-            results.emplace_back(l2(x, i), i);
+            ranked.push_back(o::precision::raw_key(x, vec(i), d, i));
         }
-        sort(results.begin(), results.end());
+        sort(ranked.begin(), ranked.end());
+        vector<P> results;
+        for (const auto& key : ranked) {
+            results.emplace_back(l2(x, key.id), key.id);
+        }
         return results;
     }
     ++tick;

@@ -12,6 +12,7 @@ struct Quantizer {
     Bytes high, low;
     Quantizer(const Quantizer& other, bool metadata_only);
     explicit Quantizer(const Graph& graph);
+    Hash metadata_hash() const;
     const uint8_t* sq(Id id) const;
     const uint8_t* delta(Id id) const;
     precision::KeyScore score(const float* query, const uint8_t* sq4, Id id) const;

@@ -4,7 +4,7 @@ The CMake build includes ANNProof, VLAH and MR-tree.
 
 | Executable | Index and authentication | Hash |
 |---|---|---|
-| `annproof` | HNSW with sharded node and identifier Merkle trees | SHA-256 |
+| `annproof` | NSW by default, optional HNSW, with sharded node and identifier Merkle trees | SHA-256 |
 | `vlah` | Gaussian LSH, Morton ordering, compressed trie and bucket-local HNSW | SHA-256 |
 | `mr` | Packed high-dimensional R-tree, Merkle authentication and Ed25519 signatures | SHA-256 |
 
@@ -65,11 +65,11 @@ python scripts/baseline.py mr --dataset data/sift --preset sift \
 output directory for each run. The raw native CSV and unified `measurements.csv`
 are saved together with the command and binary/input checksums.
 
-## Overall comparison (Table 4)
+## Overall comparison (Table 2)
 
 ```bash
-python scripts/compare.py --data-root data --output results/table4
-python scripts/plot.py table4 --input results/table4/measurements.csv --output results/table4/plots
+python scripts/compare.py --data-root data --output results/table2
+python scripts/plot.py table2 --input results/table2/measurements.csv --output results/table2/plots
 ```
 
 The comparison reads QVANN's workload from `configs/paper.json` and baseline
@@ -82,6 +82,30 @@ VLAH stores its bucket indexes separately. The CSV has separate `E`, `efSearch`,
 
 - ANNProof: graph authentication with separate node and returned-identifier commitments.
 - VLAH: LSH bucket routing, authenticated trie descriptors and local graph verification.
-- MR-tree: Chen, Hu and Xu, *Authenticating Top-k Queries in Location-based Services
+- MR-tree follows Yang et al., *Authenticated Indexing for Outsourced Spatial Databases*,
+  VLDB Journal 2009. The plaintext query representation follows Chen, Hu and Xu, *Authenticating Top-k Queries in Location-based Services
   with Confidentiality*, PVLDB 7(1), 2013, Section 5.1.1. The included tree uses
   packed spatial construction with fanout 16.
+
+Use `--graph hnsw` with `scripts/baseline.py annproof` to include the upper
+layers in both traversal and authentication. The default is `--graph nsw`.
+Use the same cache for both runs. The response compares efSearch 10, 50,
+and the Table 2 value for each dataset.
+
+## ANNProof hierarchy and V3DB
+
+```bash
+python scripts/annproof_ablation.py --data-root data --output results/annproof-levels
+```
+
+Table 2 uses ANNProof on the shared NSW base layer. HNSW additionally traverses
+and authenticates upper layers. Compare the two modes at matching efSearch.
+The small-budget trials at 10 and 50 are separate from the Table 2 settings.
+The script reports both modes in `summary.csv`.
+
+For SIFT1M, the 29.24 s value in the introduction is proof generation from the
+V3DB paper with (nlist, nprobe, M, K) = (8192, 64, 8, 256). The revised
+comparison measures search plus proof generation with (1024, 16, 128, 256).
+The query experiment uses 100 queries for recall and a sample of 10 without
+replacement (seed 123) for timing and VO size, with three runs per query.
+The included V3DB code measures snapshot reconstruction for Figure 10 only.

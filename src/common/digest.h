@@ -10,5 +10,6 @@ struct Digest {
     Bytes entry_sq;
     // Obtained with the trusted roots from the data owner.
     uint64_t version = 0;
+    Hash quantization{};
 };
 } // namespace qvann

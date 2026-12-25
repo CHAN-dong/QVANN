@@ -74,7 +74,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", choices=DIMENSIONS, required=True)
     parser.add_argument("--source", type=Path, required=True, help="HDF5, SIFT u8bin or float32 binary")
-    parser.add_argument("--queries", type=Path, help="DEEP/OpenAI query binary")
+    parser.add_argument("--queries", type=Path, help="BIGANN, DEEP or OpenAI query binary")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--base", type=int, help="optional diagnostic subset, not a paper run")
     args = parser.parse_args()
@@ -89,6 +89,8 @@ def main():
     manifest = {"dataset": args.dataset, "source": str(args.source.resolve()),
                 "source_sha256": sha(args.source), "normalized": args.dataset in ("nytimes", "glove"),
                 "diagnostic_subset": args.base is not None}
+    if args.dataset == "sift":
+        manifest["collection"] = "BIGANN/SIFT1B prefix" if binary_sift else "SIFT1M"
     if args.dataset in ("deep", "openai") or binary_sift:
         dimension = DIMENSIONS[args.dataset]
         default_base = 2321096 if args.dataset == "openai" else 1000000
